@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>최고가의 함정</title>
+<style>
+:root{color-scheme:dark;--ink:#f5f4ee;--muted:#acb6c1;--lime:#ddfa77;--line:#383f48;--panel:#1c222b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top right,#283327,#10141b 55%);color:var(--ink);font:clamp(16px,1.65vw,23px)/1.55 system-ui,"Malgun Gothic",sans-serif;min-height:100vh}main{max-width:1240px;margin:auto;padding:clamp(20px,4vw,64px)}h1,h2,p{margin:0 0 .65em}h1{font-size:clamp(42px,7vw,100px);line-height:1.05;letter-spacing:-.08em}h2{font-size:clamp(26px,4vw,55px);line-height:1.15;letter-spacing:-.05em}strong,.lime{color:var(--lime)}.muted,small{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:14px;margin:20px 0}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}.card p:last-child{margin-bottom:0}.winner{border-color:var(--lime)}.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0}button,select,input{font:inherit;border:1px solid var(--line);border-radius:10px;background:#252d37;color:var(--ink);padding:8px 14px}button{cursor:pointer;font-weight:700}button.primary{background:var(--lime);color:#161a10;border-color:transparent}button:hover{border-color:var(--lime)}:focus-visible{outline:3px solid #91caff;outline-offset:3px}input{width:100%}input:disabled{opacity:.8}.big{font-size:clamp(38px,6vw,80px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}.tag{font-size:.8em;color:var(--muted);font-weight:700}.error{color:#ffaaaa}details{margin-top:20px}summary{cursor:pointer}table{width:100%;border-collapse:collapse;text-align:center;margin-top:12px}th,td{padding:7px;border-bottom:1px solid var(--line)}.scroll{overflow:auto}[hidden]{display:none!important}
+</style>
+<main>
+<section id="intro">
+  <h1>최고가의 함정</h1>
+  <p class="lime">가장 높은 금액이어도, 누군가 같은 금액을 쓰면 탈락.</p>
+  <div class="grid">
+    <article class="card"><strong>01 · 팀당 10코인</strong><p>5라운드에 걸쳐 1점부터 5점까지, 라운드마다 점수 카드 한 장을 경매에 부칩니다.</p></article>
+    <article class="card"><strong>02 · 비밀 입찰</strong><p>45초 동안 상의한 뒤 남은 코인 안에서 정수 금액을 종이에 씁니다. 0코인은 패스입니다.</p></article>
+    <article class="card"><strong>03 · 같은 금액은 탈락</strong><p>같은 양의 금액을 쓴 팀은 모두 탈락합니다. 한 팀만 쓴 금액 중 가장 높은 금액이 낙찰됩니다. 그런 금액이 없으면 카드는 사라집니다.</p></article>
+    <article class="card"><strong>04 · 모든 입찰금 차감</strong><p>낙찰 여부와 관계없이 입찰금을 냅니다. 최종 점수가 가장 높은 팀이 우승하고, 동점이면 남은 코인으로 결정합니다. 둘 다 같으면 공동 우승입니다.</p></article>
+  </div>
+  <p class="card"><strong>예시</strong>　4 · 4 · 3 · 1 · 0코인 → <strong>3코인 팀 낙찰</strong><br><small>4코인을 쓴 두 팀은 둘 다 탈락하고, 각각 4코인을 냅니다.</small></p>
+  <p>3라운드부터는 입찰 전에 대표끼리 <strong>30초 협상</strong>을 할 수 있습니다. 약속을 지킬지는 각 팀이 결정합니다.</p>
+  <div class="bar"><label for="count">참가 팀 수</label><select id="count"><option>4</option><option selected>5</option><option>6</option></select><button type="button" class="primary" id="start">1라운드 열기</button></div>
+</section>
+<section id="game" hidden>
+  <header><p class="tag" id="round-label"></p><h2 id="round-title" tabindex="-1"></h2><p id="phase" aria-live="polite"></p></header>
+  <div id="clock" class="bar">
+    <span id="time" class="big" role="timer"></span>
+    <button id="timer-toggle" type="button" class="primary"></button>
+    <button id="skip-talk" type="button">입찰 상의로 이동</button>
+  </div>
+  <form id="bid-form" novalidate>
+    <div id="teams" class="grid"></div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div class="bar">
+      <button class="primary" id="settle" type="submit" hidden>입찰 공개 · 결과 계산</button>
+      <button class="primary" id="advance" type="button" hidden></button>
+      <button id="undo" type="button" hidden>이번 라운드 입력 수정</button>
+    </div>
+  </form>
+  <details id="history" hidden><summary>라운드 기록</summary><div class="scroll"><table id="history-table"></table></div></details>
+  <details><summary>진행 규칙 보기</summary><p>입찰은 45초. 3라운드부터 협상은 30초. 0은 패스. 같은 양의 금액을 쓴 팀은 탈락하며, 한 팀만 쓴 금액 중 최고가가 낙찰됩니다. 모든 입찰금은 차감됩니다. 점수 동률이면 잔여 코인으로 승부합니다.</p></details>
+  <div class="bar"><button id="restart" type="button">처음으로</button></div>
+</section>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+let teams, round, phase, seconds, deadline, result, history;
+const teamName = index => (index + 1) + '팀';
+
+function calculate(bids) {
+  const counts = new Map();
+  for (const bid of bids) counts.set(bid, (counts.get(bid) || 0) + 1);
+  const top = Math.max(0, ...bids.filter(bid => counts.get(bid) === 1));
+  return {bids, winner: top > 0 ? bids.indexOf(top) : -1, counts};
+}
+
+function enter(nextPhase, time = 0) {
+  phase = nextPhase;
+  seconds = time;
+  deadline = null;
+  render();
+  el('round-title').focus();
+}
+
+function openRound() {
+  result = null;
+  enter(round >= 3 ? 'talk' : 'plan', round >= 3 ? 30 : 45);
+}
+
+function updateClock() {
+  el('time').textContent = '00:' + String(seconds).padStart(2, '0');
+  el('timer-toggle').textContent = deadline ? '일시 정지' : '타이머 시작';
+}
+
+function render(bids = []) {
+  const timed = phase === 'talk' || phase === 'plan';
+  const ranked = teams.map((team, index) => ({...team, index}))
+    .sort((a, b) => b.score - a.score || b.coins - a.coins);
+  const winners = ranked.filter(team => team.score === ranked[0].score && team.coins === ranked[0].coins);
+  el('round-label').textContent = phase === 'final' ? '최종 결과' : '라운드 ' + round + ' / 5';
+  el('round-title').textContent = phase === 'final'
+    ? winners.map(team => teamName(team.index)).join(' · ') + (winners.length > 1 ? ' 공동 우승' : ' 우승')
+    : round + '점 카드 경매';
+  const messages = {
+    talk: '협상 시간 · 팀 대표끼리 30초 동안 협상하세요.',
+    plan: '작전 시간 · 팀별로 상의한 뒤 종이에 입찰 금액을 적으세요.',
+    entry: '모든 팀이 종이를 동시에 공개하면, 선생님이 금액을 입력하세요.',
+    result: result?.winner >= 0 ? teamName(result.winner) + ' 낙찰 · +' + round + '점'
+      : '유효한 입찰이 없어 이번 카드는 사라집니다.',
+    final: '총점이 같으면 남은 코인으로 순위를 결정합니다.'
+  };
+  el('phase').textContent = messages[phase];
+  el('clock').hidden = !timed;
+  el('skip-talk').hidden = !timed;
+  el('skip-talk').textContent = phase === 'talk' ? '입찰 상의로 이동' : '입찰 입력으로 이동';
+  el('settle').hidden = phase !== 'entry';
+  el('advance').hidden = phase !== 'result';
+  el('advance').textContent = round === 5 ? '최종 결과 보기' : '다음 라운드';
+  el('undo').hidden = phase !== 'result';
+  el('error').hidden = true;
+  updateClock();
+  const displayed = phase === 'final' ? ranked : teams.map((team, index) => ({...team, index}));
+  el('teams').innerHTML = displayed.map(({score, coins, index}) => {
+    const bid = result?.bids[index];
+    const won = phase === 'result' ? result.winner === index
+      : phase === 'final' && winners.some(team => team.index === index);
+    const label = bid === 0 ? '패스' : won ? '낙찰' : result?.counts.get(bid) > 1 ? '중복 탈락' : '유찰';
+    return '<article class="card ' + (won ? 'winner' : '') + '"><strong>' + teamName(index) +
+      '</strong><p>' + score + '점 · ' + coins + '코인</p>' +
+      (phase === 'entry' ? '<label for="bid-' + index + '" class="tag">입찰금 · 0~' + coins +
+        '</label><input id="bid-' + index + '" type="number" inputmode="numeric" min="0" max="' + coins +
+        '" step="1" required value="' + (bids[index] ?? (coins === 0 ? 0 : '')) + '">'
+        : phase === 'result' ? '<p>' + bid + '코인 · ' + label + '</p>' : '') + '</article>';
+  }).join('');
+  el('history').hidden = history.length === 0;
+  el('history-table').innerHTML = '<thead><tr><th>라운드</th>' +
+    teams.map((_, index) => '<th>' + teamName(index) + '</th>').join('') +
+    '<th>낙찰</th></tr></thead><tbody>' + history.map((item, index) => '<tr><th>' + (index + 1) +
+    '</th>' + item.bids.map(bid => '<td>' + bid + '</td>').join('') + '<td>' +
+    (item.winner < 0 ? '없음' : teamName(item.winner)) + '</td></tr>').join('') + '</tbody>';
+}
+
+function advanceTimedPhase() {
+  if (phase === 'talk') enter('plan', 45);
+  else if (phase === 'plan') enter('entry');
+}
+
+el('start').onclick = () => {
+  teams = Array.from({length: Number(el('count').value)}, () => ({score: 0, coins: 10}));
+  history = [];
+  round = 1;
+  el('history').open = false;
+  el('intro').hidden = true;
+  el('game').hidden = false;
+  openRound();
+};
+el('timer-toggle').onclick = () => {
+  if (deadline) {
+    seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    deadline = null;
+    if (!seconds) advanceTimedPhase();
+  } else {
+    deadline = Date.now() + seconds * 1000;
+  }
+  updateClock();
+};
+el('skip-talk').onclick = advanceTimedPhase;
+setInterval(() => {
+  if (!deadline) return;
+  seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  if (seconds === 0) advanceTimedPhase();
+  else updateClock();
+}, 100);
+
+el('bid-form').onsubmit = event => {
+  event.preventDefault();
+  if (phase !== 'entry') return;
+  const bids = teams.map((_, index) => el('bid-' + index).valueAsNumber);
+  const invalid = bids.findIndex((bid, index) =>
+    !Number.isInteger(bid) || bid < 0 || bid > teams[index].coins);
+  if (invalid >= 0) {
+    el('error').textContent = teamName(invalid) + ' 입찰금은 0부터 ' +
+      teams[invalid].coins + '까지의 정수로 입력하세요.';
+    el('error').hidden = false;
+    el('bid-' + invalid).focus();
+    return;
+  }
+  result = calculate(bids);
+  teams.forEach((team, index) => {
+    team.coins -= bids[index];
+    if (index === result.winner) team.score += round;
+  });
+  history.push(result);
+  enter('result');
+};
+el('undo').onclick = () => {
+  teams.forEach((team, index) => {
+    team.coins += result.bids[index];
+    if (index === result.winner) team.score -= round;
+  });
+  history.pop();
+  const bids = result.bids;
+  result = null;
+  phase = 'entry';
+  render(bids);
+  el('bid-0').focus();
+};
+el('advance').onclick = () => {
+  if (round === 5) enter('final');
+  else {
+    round++;
+    openRound();
+  }
+};
+el('restart').onclick = () => {
+  if (!confirm('현재 게임 기록을 지우고 규칙 화면으로 돌아갈까요?')) return;
+  deadline = null;
+  el('game').hidden = true;
+  el('intro').hidden = false;
+  el('count').focus();
+};
+</script>
